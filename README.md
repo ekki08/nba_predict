@@ -78,9 +78,16 @@ little left to gain.
 (visible in its SHAP values) but tied with logistic regression on the test season. The
 simpler model was chosen: every coefficient reads as an odds ratio, it retrains
 instantly, and it has no hyperparameters to maintain.
- 
+
 Feature importance (mean absolute SHAP, XGBoost):
- 
+
+![Feature impact across the test season, XGBoost SHAP values](docs/shap_summary.png)
+
+Each dot is one game. Its horizontal position is how much that feature pushed that
+particular prediction, and its colour is whether the feature value was high or low.
+`avail_diff` stretches further left than right: missing players hurt more than surplus
+availability helps, the same asymmetry the raw win rates show.
+
 | Feature | Impact |
 | --- | --- |
 | `elo_diff` | 0.663 |
