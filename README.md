@@ -8,7 +8,8 @@ time-based split.
  
 ## Results
  
-Tested on the 2025-26 season (1,230 games), never used during training or tuning.
+Trained on 2018-19 through 2023-24, validated on 2024-25 (used only for XGBoost early
+stopping), and tested once on 2025-26 (1,230 games).
  
 | Model | Brier | Accuracy | Notes |
 | --- | --- | --- | --- |
@@ -24,6 +25,8 @@ and was chosen before any model was run. Elo picks winners marginally better; lo
 regression produces better probabilities.
  
 ### Calibration
+ 
+![Calibration on the 2025-26 test season](docs/calibration.png)
  
 When the model says 70%, the home team wins about 70% of the time. Predictions were
 sorted into ten equal-sized bins on the test season:
@@ -85,6 +88,10 @@ Feature importance (mean absolute SHAP, XGBoost):
 | `rest_diff` | 0.064 |
 | `home_court` | 0.000 |
  
+`home_court` scores zero because 99% of games are home games, so there is too little
+variation for a tree to split on. The home advantage is absorbed into the model's base
+rate instead of appearing as a feature.
+ 
 ## How it works
  
 ### Features
@@ -113,8 +120,8 @@ Every feature answers the question "would this have been known before tip-off?"
  
 - Rolling averages use `ROWS BETWEEN n PRECEDING AND 1 PRECEDING`, never `CURRENT ROW`.
 - Elo records its prediction before applying the result.
-- The data is split by time, never randomly: train on 2018-19 through 2023-24, validate
-  on 2024-25 (used only for XGBoost early stopping), test on 2025-26.
+- The data is split by time, never randomly.
+ 
 ## Setup
  
 ```bash
@@ -138,25 +145,30 @@ The pipeline alternates between SQL and Python, and the order matters:
 | 3 | `psql -d nba -f sql/01_schemas.sql -f sql/02_raw_tables.sql` | empty raw tables |
 | 4 | `notebooks/02_load_raw.ipynb` | `raw.team_games`, `raw.player_games` |
 | 5 | `psql -d nba -f sql/03_clean_games.sql ... -f sql/06_team_availability.sql` | clean tables and views |
-| 6 | `notebooks/03_elo.ipynb` | `clean.game_elo` |
+| 6 | `notebooks/03_elo_loops.ipynb` | `clean.game_elo` |
 | 7 | `psql -d nba -f sql/07_model_data.sql` | `clean.model_data` |
-| 8 | `notebooks/04_logistic.ipynb`, `05_xgboost.ipynb` | models and results |
+| 8 | `notebooks/04_reg_log.ipynb`, `notebooks/05_model_test.ipynb` | models and results |
  
 ## Structure
  
 ```
 .
-├── sql/                     schema and feature views, numbered in run order
-├── src/collect/             NBA.com API fetch scripts
-│   ├── fetch_games.py       team game logs
-│   └── fetch_players.py     player game logs
+├── sql/                       schema and feature views, numbered in run order
+├── src/
+│   ├── db.py                  PostgreSQL connection from .env
+│   ├── evaluate.py            model comparison and calibration scoring
+│   └── collect/
+│       ├── fetch_games.py     team game logs from NBA.com
+│       └── fetch_players.py   player game logs from NBA.com
 ├── notebooks/
-│   ├── 01_explore_games.ipynb
-│   ├── 02_load_raw.ipynb
-│   ├── 03_elo.ipynb
-│   ├── 04_logistic.ipynb
-│   └── 05_xgboost.ipynb
-└── data/                    raw CSVs (gitignored)
+│   ├── 01a_explore_games.ipynb    profile the raw team data
+│   ├── 01b_explore_players.ipynb  profile the raw player data
+│   ├── 02_load_raw.ipynb          CSVs into PostgreSQL
+│   ├── 03_elo_loops.ipynb         Elo ratings
+│   ├── 04_reg_log.ipynb           logistic regression
+│   └── 05_model_test.ipynb        XGBoost, Random Forest, comparison
+├── docs/                      figures used in this README
+└── data/                      raw CSVs (gitignored)
 ```
  
 ### Database layers
@@ -196,4 +208,3 @@ stricter version would derive it from training seasons only.
 ## Stack
  
 Python (pandas, scikit-learn, XGBoost, SHAP), PostgreSQL, Jupyter.
- 

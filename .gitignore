@@ -3,4 +3,5 @@ __pycache__/
 data/
 .ipynb_checkpoints/
 .env
+.vscode/
 *.session.sql
