@@ -1,0 +1,58 @@
+# Two containers: PostgreSQL, and a Python environment running Jupyter.
+#
+#   docker compose up --build        start both
+#   docker compose down              stop (database contents survive)
+#   docker compose down -v           stop and DELETE the database
+#
+# Values come from .env in this folder, the same file src/db.py reads.
+
+services:
+  db:
+    image: postgres:16
+    container_name: nba_db
+    environment:
+      POSTGRES_DB: ${PGDATABASE}
+      POSTGRES_USER: ${PGUSER}
+      POSTGRES_PASSWORD: ${PGPASSWORD}
+    ports:
+      # host 5433 -> container 5432, so this does not clash with a PostgreSQL
+      # already running on the machine. Connect DBeaver to localhost:5433.
+      - "5433:5432"
+    volumes:
+      # Named volume: the database survives "docker compose down".
+      - pgdata:/var/lib/postgresql/data
+      # Anything in this folder runs once, when the data volume is first
+      # created. Only the raw-layer DDL goes here: 03 onward depend on data
+      # that the notebooks load, and 07 needs a table notebook 03 creates.
+      - ./sql/01_schemas.sql:/docker-entrypoint-initdb.d/01_schemas.sql:ro
+      - ./sql/02_raw_tables.sql:/docker-entrypoint-initdb.d/02_raw_tables.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER} -d ${PGDATABASE}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: nba_app
+    environment:
+      # Inside the compose network, containers reach each other by service
+      # name, so the host is "db", not "localhost". load_dotenv() does not
+      # override variables that already exist, so this wins over .env.
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${PGDATABASE}
+      PGUSER: ${PGUSER}
+      PGPASSWORD: ${PGPASSWORD}
+    ports:
+      - "8888:8888"
+    volumes:
+      # Bind mount: the project folder IS the container's /app. Notebook edits
+      # and downloaded CSVs are written straight back to the real folder.
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

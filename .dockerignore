@@ -1,0 +1,13 @@
+# Keeps the build context small and fast. Only requirements.txt is COPYed
+# into the image, but Docker still uploads the whole folder to the daemon
+# without this file.
+.venv*/
+data/
+docs/
+.git/
+__pycache__/
+**/__pycache__/
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+.env
+*.session.sql
